@@ -113,6 +113,12 @@ function modifyIndex() {
             tizen.setAttribute('defer', '');
             injectTarget.insertBefore(tizen, apploader);
 
+            // inject avplayer.js (native AVPlay video player plugin)
+            const avplayer = this.createElement('script');
+            avplayer.setAttribute('src', '../avplayer.js');
+            avplayer.setAttribute('defer', '');
+            injectTarget.insertBefore(avplayer, apploader);
+
             return this;
         }))
         .pipe(gulp.dest(paths.index.dest))

@@ -7,7 +7,7 @@ The improvements planned for this fork (branch `tv-integration`), in priority or
 | Level | What | State |
 |---|---|---|
 | 1 | Report TV capabilities to jellyfin-web, drop Opus/Ogg audio direct play, allow `blob:` in the CSP | Done (commit `3f6a434`), checked on a Q80C running Tizen 9.0 |
-| 3 | Native AVPlay video player | Planned, see below |
+| 3 | Native AVPlay video player (`avplayer.js`) | Phase 1 done 2026-12-13 (basic playback); phases 2–5 planned, see below |
 
 ---
 
@@ -73,7 +73,7 @@ Only while the AVPlay player is active (it supplies its own `getDeviceProfile`):
 
 Each phase ends with a check on the real TV. Run it the same way as the AVPlay audio test: start the app in debug mode (`sdb shell 0 debug AprZAARz4r.Jellyfin`), drive it over the DevTools protocol, and have someone confirm what they see and hear.
 
-1. **Basic playback.** Play/pause/seek/stop, start at the resume position, progress reported to the server (`Sessions/Playing/Progress` keeps advancing; "Continue Watching" updates). OSD shows time and allows seeking. *Check:* a single-track HEVC 4K HDR file plays directly, resumes at the right point, and reports `PlayMethod=DirectPlay`.
+1. **Basic playback.** ✅ *Done 2026-12-13, tested on the Q80C:* direct play with no transcode, pause/resume, seeking, stop → resume position saved, progress every 10 s, HLS transcodes through AVPlay, OSD and Back key working, no page layers covering the video. Subtitles are burned in by the server until phase 3. Note: Jellyfin only saves a resume point after 5% of the film (server default `MinResumePct`). Play/pause/seek/stop, start at the resume position, progress reported to the server (`Sessions/Playing/Progress` keeps advancing; "Continue Watching" updates). OSD shows time and allows seeking. *Check:* a single-track HEVC 4K HDR file plays directly, resumes at the right point, and reports `PlayMethod=DirectPlay`.
 2. **Audio tracks.** Profile change 1 above plus the `setAudioStreamIndex` mapping. *Check:* Whiplash, Vertigo, 24/7 and Role Model report `DirectPlay` (no ffmpeg process on the server); switching languages from the OSD works mid-film and after seeking.
 3. **Subtitles.**
    - External text (SRT/VTT): fetch through the server and render in an HTML layer above the video plane, driven by `timeupdate`.

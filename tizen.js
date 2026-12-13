@@ -267,8 +267,14 @@
         },
 
         getPlugins: function () {
-            postMessage('getPlugins');
-            return [];
+            // Native AVPlay video player (avplayer.js); it can be switched off with
+            // localStorage 'tizen-avplayer-enabled' = 'false'
+            var plugins = [];
+            if (typeof window.TizenAvPlayer === 'function' && localStorage.getItem('tizen-avplayer-enabled') !== 'false') {
+                plugins.push('TizenAvPlayer');
+            }
+            postMessage('getPlugins', plugins);
+            return plugins;
         },
 
         openUrl: function (url, target) {
