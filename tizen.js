@@ -45,6 +45,121 @@
         'subtitleburnsettings'
     ];
 
+    // Ask the TV what it can do, so jellyfin-web doesn't have to assume.
+    // Every probe is optional: if an API is missing or throws on a given
+    // model/firmware, the option is left undefined and jellyfin-web falls
+    // back to its own Tizen defaults.
+    var capabilities;
+
+    function safeCall(fn, label) {
+        try {
+            return fn();
+        } catch (e) {
+            console.warn('Capability probe failed: ' + label, e);
+            return undefined;
+        }
+    }
+
+    function getCapabilities() {
+        if (capabilities) {
+            return capabilities;
+        }
+
+        var productinfo = window.webapis && webapis.productinfo;
+        var avinfo = window.webapis && webapis.avinfo;
+
+        var is8K = !!(productinfo && typeof productinfo.is8KPanelSupported === 'function'
+            && safeCall(function () { return productinfo.is8KPanelSupported(); }, 'is8KPanelSupported'));
+        var uhdAnswer;
+        if (productinfo && typeof productinfo.isUdPanelSupported === 'function') {
+            uhdAnswer = safeCall(function () { return productinfo.isUdPanelSupported(); }, 'isUdPanelSupported');
+        }
+        var isUhd = is8K || uhdAnswer === true;
+        // Only trust the panel size if the TV actually answered
+        var panelKnown = is8K || typeof uhdAnswer === 'boolean';
+
+        var supportsHdr;
+        if (avinfo && typeof avinfo.isHdrTvSupport === 'function') {
+            supportsHdr = safeCall(function () { return avinfo.isHdrTvSupport(); }, 'isHdrTvSupport');
+        }
+
+        capabilities = {
+            model: productinfo && typeof productinfo.getModel === 'function'
+                ? safeCall(function () { return productinfo.getModel(); }, 'getModel') : undefined,
+            firmware: productinfo && typeof productinfo.getFirmware === 'function'
+                ? safeCall(function () { return productinfo.getFirmware(); }, 'getFirmware') : undefined,
+            is8K: is8K,
+            isUhd: isUhd,
+            // Panel width, used to stop the server sending video the panel can't show
+            // natively (e.g. 4K files to a 1080p TV, which often fail to decode).
+            // Left undefined when unknown, so jellyfin-web keeps its own default.
+            maxVideoWidth: panelKnown ? (is8K ? 7680 : (isUhd ? 3840 : 1920)) : undefined,
+            // true/false only when the TV actually answered; otherwise undefined
+            supportsHdr: typeof supportsHdr === 'boolean' ? supportsHdr : undefined
+        };
+
+        console.log('TV capabilities', capabilities);
+
+        return capabilities;
+    }
+
+    function getProfileOptions() {
+        var caps = getCapabilities();
+        var options = {
+            enableMkvProgressive: false,
+            enableSsaRender: true
+        };
+
+        if (caps.maxVideoWidth) {
+            options.maxVideoWidth = caps.maxVideoWidth;
+        }
+
+        // Only override jellyfin-web's "every Tizen TV is HDR" assumption when
+        // the TV explicitly says it isn't. With HDR off, jellyfin-web also stops
+        // advertising HLG and the Dolby Vision HDR fallbacks, so the server tone-maps.
+        if (caps.supportsHdr === false) {
+            options.supportsHdr10 = false;
+            options.supportsHlg = false;
+        }
+
+        return options;
+    }
+
+    // Remove things the TV's web engine claims it can play but its decoder can't.
+    function fixProfile(profile) {
+        if (!profile || !profile.DirectPlayProfiles) {
+            return profile;
+        }
+
+        // Samsung's canPlayType() says "probably" for Opus/Ogg audio, but the decoder
+        // fails on real files (jellyfin-tizen#130, #217, PR #431). Dropping the
+        // direct-play entries makes the server transcode to AAC/MP3 instead.
+        // This covers bare .opus/.ogg files and Opus inside WebM audio.
+        var badAudioContainers = ['opus', 'ogg', 'oga'];
+
+        profile.DirectPlayProfiles = profile.DirectPlayProfiles.filter(function (p) {
+            if (p.Type !== 'Audio') {
+                return true;
+            }
+
+            if (badAudioContainers.indexOf(p.Container) !== -1) {
+                return false;
+            }
+
+            if (p.AudioCodec) {
+                var codecs = p.AudioCodec.split(',').filter(function (c) { return c !== 'opus'; });
+                if (!codecs.length) {
+                    return false;
+                }
+                p.AudioCodec = codecs.join(',');
+            }
+
+            return true;
+        });
+
+        return profile;
+    }
+
     var systeminfo;
 
     function getSystemInfo() {
@@ -54,17 +169,8 @@
 
         return new Promise(function (resolve) {
             tizen.systeminfo.getPropertyValue('DISPLAY', function (result) {
-                var devicePixelRatio = 1;
-
-                if (typeof webapis.productinfo.is8KPanelSupported === 'function' && webapis.productinfo.is8KPanelSupported()){
-                    console.log("8K UHD is supported");
-                    devicePixelRatio = 4;
-                } else if (typeof webapis.productinfo.isUdPanelSupported === 'function' && webapis.productinfo.isUdPanelSupported()){
-                    console.log("4K UHD is supported");
-                    devicePixelRatio = 2;
-                } else {
-                    console.log("UHD is not supported");
-                }
+                var caps = getCapabilities();
+                var devicePixelRatio = caps.is8K ? 4 : (caps.isUhd ? 2 : 1);
 
                 systeminfo = Object.assign({}, result, {
                     resolutionWidth: Math.floor(result.resolutionWidth * devicePixelRatio),
@@ -121,12 +227,14 @@
 
             getDeviceProfile: function (profileBuilder) {
                 postMessage('AppHost.getDeviceProfile');
-                return profileBuilder({ enableMkvProgressive: false, enableSsaRender: true });
+                return fixProfile(profileBuilder(getProfileOptions()));
             },
 
             getSyncProfile: function (profileBuilder) {
                 postMessage('AppHost.getSyncProfile');
-                return profileBuilder({ enableMkvProgressive: false });
+                var options = getProfileOptions();
+                delete options.enableSsaRender;
+                return fixProfile(profileBuilder(options));
             },
 
             screen: function () {

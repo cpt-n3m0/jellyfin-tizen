@@ -23,12 +23,14 @@ _Also look [Wiki](https://github.com/jellyfin/jellyfin-tizen/wiki)._
    > If you have installation problems with the Tizen certificate, try creating a Samsung certificate. In this case, you will also need a Samsung account.
 4. Clone or download [Jellyfin Web repository](https://github.com/jellyfin/jellyfin-web).
 
-   > It is recommended that the web version match the server version.
+   > The web version **must** match your server version. A mismatched build can break features,
+   > e.g. remote control fails with a 12.x server when built from an older web branch (#441).
 
    ```sh
-   git clone -b release-10.10.z https://github.com/jellyfin/jellyfin-web.git
+   git clone -b v12.4 --depth 1 https://github.com/jellyfin/jellyfin-web.git
    ```
-   > Replace `release-10.10.z` with the name of the branch you want to build.
+   > Replace `v12.4` with the tag matching your server version, e.g. `v10.11.11`
+   > (see the [tag list](https://github.com/jellyfin/jellyfin-web/tags)).
 
    > You can also use `git checkout` to switch branches.
 5. Clone or download Jellyfin Tizen (this) repository.
