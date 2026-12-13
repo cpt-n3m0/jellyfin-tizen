@@ -100,7 +100,8 @@ Each phase ends with a check on the real TV. Run it the same way as the AVPlay a
 
 ## Other open items
 
-- **Server stalls and restarts (2026-12-13).** The Jellyfin 12.4.0 container restarted twice (~17:29, ~20:10). Several times it stopped answering the TV for over a minute while still answering local requests, which is probably why playback stopped. Needs `docker logs`.
-- **Leftover transcodes.** An Akira transcode kept running for 10+ minutes with no client attached. Check whether the app reports `Sessions/Playing/Stopped` when playback ends abnormally.
+- ~~**Server stalls and leftover transcodes (2026-12-13).**~~ **Resolved.** Cause: the server's SQLite database (`/config`) was on NFS over Wi-Fi, so database requests took up to 30 s. While a stop report was stuck, the TV's connection limit held back a stale segment request for the old film. When it finally went out, the server restarted the old film's transcode (reproduced: two ffmpeg processes after Back + new film). After moving `/config` to local disk, requests take 30–110 ms and the same switch leaves exactly one transcode.
+- **Optional safety net:** after a new playback starts, call `DELETE /Videos/ActiveEncodings?deviceId=…&playSessionId=<previous>` so a late request can never revive the previous film's transcode. Fold into the AVPlay player's `play()`.
+- **Restarts at ~17:29 and ~20:10 (2026-12-13):** cause not checked yet. See `log/log_20261213.log` in the old config folder.
 - **Server setting.** Enable tone-mapping (Dashboard → Playback → Transcoding) so any remaining HDR transcodes don't look washed out.
 - **Upstream PRs not merged here:** #234 (reloads on resume, would interrupt playback; rejected), #177 (splash screen), #319 (Smart Hub preview). Consider the last two separately.
